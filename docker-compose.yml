@@ -1,0 +1,67 @@
+version: '3.9'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: ivs_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ivs_db
+      MYSQL_USER: ivs_user
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ivs_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysqldata:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "ivs_user", "-pivs_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: ivs_backend
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ivs_db
+      DB_USER: ivs_user
+      DB_PASSWORD: ${DB_PASSWORD:-ivs_password}
+      SECRET_KEY: ${SECRET_KEY:-change-me-super-secret-key-32-chars}
+      FACE_ENCRYPTION_KEY: ${FACE_ENCRYPTION_KEY:-change-me-32-byte-key!!!!!!!!}
+      SIMILARITY_THRESHOLD: 0.65
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+
+  frontend:
+    build: ./frontend
+    container_name: ivs_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+  nginx:
+    image: nginx:alpine
+    container_name: ivs_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - backend
+      - frontend
+
+volumes:
+  mysqldata:
